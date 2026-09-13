@@ -59,6 +59,7 @@ fun SkyCastApp(
                         agentViewModel.ask(prompt, opportunity)
                     }
                 },
+                onClearConversation = agentViewModel::clearConversation,
                 onSpotSelected = agentViewModel::selectSpot,
                 navController = navController,
             )
@@ -77,6 +78,7 @@ internal fun SkyCastNavHost(
     onAgentInputChange: (String) -> Unit = {},
     onAgentSend: () -> Unit = {},
     onAgentQuickPrompt: (String) -> Unit = {},
+    onClearConversation: () -> Unit = {},
     onSpotSelected: (String) -> Unit = {},
     navController: NavHostController = rememberNavController(),
 ) {
@@ -103,6 +105,7 @@ internal fun SkyCastNavHost(
                 onAgentInputChange = onAgentInputChange,
                 onAgentSend = onAgentSend,
                 onAgentQuickPrompt = onAgentQuickPrompt,
+                onClearConversation = onClearConversation,
                 onSpotSelected = onSpotSelected,
             )
         }

@@ -23,6 +23,7 @@ internal fun OpportunityListScreen(
     onAgentInputChange: (String) -> Unit = {},
     onAgentSend: () -> Unit = {},
     onAgentQuickPrompt: (String) -> Unit = {},
+    onClearConversation: () -> Unit = {},
     onSpotSelected: (String) -> Unit = {},
 ) {
     val opportunities = result.response.opportunities
@@ -56,6 +57,7 @@ internal fun OpportunityListScreen(
                     onInputChange = onAgentInputChange,
                     onSend = onAgentSend,
                     onQuickPrompt = onAgentQuickPrompt,
+                    onClearConversation = onClearConversation,
                     onSpotSelected = onSpotSelected,
                 )
             }

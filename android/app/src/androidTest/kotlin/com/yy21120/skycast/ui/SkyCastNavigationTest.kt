@@ -141,6 +141,71 @@ class SkyCastNavigationTest {
     }
 
     @Test
+    fun conversationBottomNeverCollapsesAgentAndProvidesJumpAction() {
+        val messages = buildList {
+            add(AgentUiState().messages.single())
+            repeat(12) { index ->
+                add(
+                    AgentMessage(
+                        id = (index + 1).toLong(),
+                        role = if (index % 2 == 0) AgentMessageRole.USER else AgentMessageRole.ASSISTANT,
+                        content = if (index == 11) {
+                            "这是最后一条对话，用来确认底部手势不会收起 Agent。"
+                        } else {
+                            "第 ${index + 1} 条晚霞拍摄建议，包含时间、云量和机位说明。"
+                        },
+                    ),
+                )
+            }
+        }
+        composeRule.setContent {
+            SkyCastTheme {
+                SkyCastNavHost(
+                    result = cachedResult(),
+                    onRetry = {},
+                    onOpenSource = {},
+                    agentState = AgentUiState(messages = messages),
+                )
+            }
+        }
+
+        val conversation = composeRule.onNodeWithTag("agent-conversation-scroll")
+        conversation.performScrollToNode(hasText("这是最后一条对话", substring = true))
+        conversation.performTouchInput { swipeUp() }
+        conversation.performTouchInput { swipeUp() }
+        assertTrue(composeRule.onAllNodes(hasText("65%")).fetchSemanticsNodes().isEmpty())
+
+        conversation.performTouchInput { swipeDown() }
+        composeRule.onNodeWithTag("agent-jump-bottom").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("这是最后一条对话", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun newConversationActionLivesBesideComposerAndClearsConversation() {
+        var clearCount = 0
+        composeRule.setContent {
+            SkyCastTheme {
+                SkyCastNavHost(
+                    result = cachedResult(),
+                    onRetry = {},
+                    onOpenSource = {},
+                    agentState = AgentUiState(
+                        messages = AgentUiState().messages + AgentMessage(
+                            id = 1,
+                            role = AgentMessageRole.USER,
+                            content = "今天值得拍吗？",
+                        ),
+                    ),
+                    onClearConversation = { clearCount += 1 },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("agent-new-conversation").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(1, clearCount) }
+    }
+
+    @Test
     fun missingOpportunityShowsRecoverableState() {
         composeRule.setContent {
             SkyCastTheme {

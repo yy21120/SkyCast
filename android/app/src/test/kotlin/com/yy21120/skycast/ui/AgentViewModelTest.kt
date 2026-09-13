@@ -96,6 +96,31 @@ class AgentViewModelTest {
         }
     }
 
+    @Test
+    fun `new conversation clears messages modules input and selected spot`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val viewModel = AgentViewModel(RecordingAgentRepository())
+            viewModel.selectSpot("shahu-park")
+            viewModel.updateInput("帮我打开导航地图")
+            viewModel.send(testSunsetOpportunity())
+            advanceUntilIdle()
+            viewModel.updateInput("未发送的文字")
+
+            viewModel.clearConversation()
+
+            val state = viewModel.uiState.value
+            assertEquals(1, state.messages.size)
+            assertEquals(0L, state.messages.single().id)
+            assertEquals("", state.input)
+            assertEquals(null, state.selectedSpotId)
+            assertEquals(emptySet<AgentModule>(), state.revealedModules)
+            assertFalse(state.isLoading)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private class RecordingAgentRepository : AgentRepository {
         val requests = mutableListOf<AgentChatRequest>()
 

@@ -11,6 +11,7 @@ import com.yy21120.skycast.data.ShootingSpot
 import com.yy21120.skycast.data.SunsetOpportunity
 import com.yy21120.skycast.data.defaultWuhanShootingSpots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,6 +57,7 @@ class AgentViewModel(
     private val _uiState = MutableStateFlow(AgentUiState())
     val uiState: StateFlow<AgentUiState> = _uiState.asStateFlow()
     private var nextMessageId = 1L
+    private var requestJob: Job? = null
 
     fun updateInput(value: String) {
         _uiState.value = _uiState.value.copy(input = value.take(500))
@@ -63,6 +65,13 @@ class AgentViewModel(
 
     fun selectSpot(spotId: String) {
         _uiState.value = _uiState.value.copy(selectedSpotId = spotId)
+    }
+
+    fun clearConversation() {
+        requestJob?.cancel()
+        requestJob = null
+        nextMessageId = 1L
+        _uiState.value = AgentUiState()
     }
 
     fun ask(prompt: String, opportunity: SunsetOpportunity) {
@@ -85,7 +94,7 @@ class AgentViewModel(
             isLoading = true,
         )
 
-        viewModelScope.launch {
+        requestJob = viewModelScope.launch {
             val assistantMessage = try {
                 val history = previousMessages
                     .filter { it.id != 0L }
@@ -133,6 +142,7 @@ class AgentViewModel(
                 revealedModules = requestedModules,
                 isLoading = false,
             )
+            requestJob = null
         }
     }
 

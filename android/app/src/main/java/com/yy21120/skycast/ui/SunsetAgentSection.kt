@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -50,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,6 +84,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -108,6 +112,7 @@ internal fun SunsetAgentSection(
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     onQuickPrompt: (String) -> Unit,
+    onClearConversation: () -> Unit,
     onSpotSelected: (String) -> Unit,
 ) {
     val conversationActive = state.messages.size > 1 || state.isLoading || state.revealedModules.isNotEmpty()
@@ -141,6 +146,7 @@ internal fun SunsetAgentSection(
             onInputChange = onInputChange,
             onSend = onSend,
             onQuickPrompt = onQuickPrompt,
+            onClearConversation = onClearConversation,
             onSpotSelected = onSpotSelected,
             heroCollapsed = heroCollapsed,
             onExpandHero = { heroExpanded = true },
@@ -557,12 +563,14 @@ private fun AgentConversation(
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     onQuickPrompt: (String) -> Unit,
+    onClearConversation: () -> Unit,
     onSpotSelected: (String) -> Unit,
     heroCollapsed: Boolean,
     onExpandHero: () -> Unit,
     onCollapseHero: () -> Unit,
 ) {
     val conversationScroll = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
     val latestMessageRequester = remember { BringIntoViewRequester() }
     val moduleRequester = remember { BringIntoViewRequester() }
     val expandThreshold = with(LocalDensity.current) { 36.dp.toPx() }
@@ -583,7 +591,6 @@ private fun AgentConversation(
                 if (heroCollapsed && source == NestedScrollSource.UserInput) {
                     val direction = when {
                         conversationScroll.value == 0 && available.y > 0f -> 1
-                        conversationScroll.value == conversationScroll.maxValue && available.y < 0f -> -1
                         else -> 0
                     }
                     if (direction != 0) {
@@ -597,7 +604,6 @@ private fun AgentConversation(
 
                     val reachedDirection = when {
                         conversationScroll.value == 0 && consumed.y > 0f -> 1
-                        conversationScroll.value == conversationScroll.maxValue && consumed.y < 0f -> -1
                         else -> 0
                     }
                     if (reachedDirection != 0) {
@@ -605,13 +611,13 @@ private fun AgentConversation(
                         boundaryDirection = reachedDirection
                     }
                 }
-                if (
-                    conversationScroll.value > 0 &&
-                    conversationScroll.value < conversationScroll.maxValue
-                ) {
+                // The bottom edge belongs entirely to conversation browsing. Only a second
+                // downward pull at the absolute top may hand control back to the hero card.
+                if (conversationScroll.value > 0) {
                     armedBoundaryDirection = null
                     pullPastBoundary = 0f
                     boundaryDirection = 0
+                    reachedBoundaryDuringGesture = false
                 }
                 return Offset.Zero
             }
@@ -619,7 +625,7 @@ private fun AgentConversation(
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 if (
                     heroCollapsed &&
-                    boundaryDirection != 0 &&
+                    boundaryDirection == 1 &&
                     (pullPastBoundary >= expandThreshold || reachedBoundaryDuringGesture)
                 ) {
                     if (
@@ -660,7 +666,15 @@ private fun AgentConversation(
                 spotColor = NightPurple.copy(alpha = 0.26f),
             )
             .clip(RoundedCornerShape(28.dp))
-            .background(Color.White.copy(alpha = 0.24f))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.34f),
+                        Color(0xFFF3ECF4).copy(alpha = 0.22f),
+                        Color.White.copy(alpha = 0.16f),
+                    ),
+                ),
+            )
             .border(
                 BorderStroke(
                     1.4.dp,
@@ -676,6 +690,21 @@ private fun AgentConversation(
             )
             .testTag("agent-glass-panel"),
     ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.20f),
+                            Color.Transparent,
+                            NightPurple.copy(alpha = 0.06f),
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(900f, 1500f),
+                    ),
+                ),
+        )
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -750,69 +779,114 @@ private fun AgentConversation(
                 )
             }
 
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .nestedScroll(expandOnPullConnection)
-                    .verticalScroll(conversationScroll)
-                    .testTag("agent-conversation-scroll"),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .weight(1f),
             ) {
-                state.messages.forEachIndexed { index, message ->
-                    AgentMessageBubble(
-                        message = message,
-                        modifier = if (index == state.messages.lastIndex) {
-                            Modifier.bringIntoViewRequester(latestMessageRequester)
-                        } else {
-                            Modifier
-                        },
-                    )
-                }
-                if (state.isLoading) {
-                    Row(
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(expandOnPullConnection)
+                        .verticalScroll(conversationScroll)
+                        .padding(bottom = 48.dp)
+                        .testTag("agent-conversation-scroll"),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    state.messages.forEachIndexed { index, message ->
+                        AgentMessageBubble(
+                            message = message,
+                            modifier = if (index == state.messages.lastIndex) {
+                                Modifier.bringIntoViewRequester(latestMessageRequester)
+                            } else {
+                                Modifier
+                            },
+                        )
+                    }
+                    if (state.isLoading) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.30f))
+                                .border(
+                                    BorderStroke(1.dp, Color.White.copy(alpha = 0.48f)),
+                                    RoundedCornerShape(14.dp),
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("  正在整理建议…", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+
+                    Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.38f))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .fillMaxWidth()
+                            .bringIntoViewRequester(moduleRequester)
+                            .testTag("agent-results"),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("  正在整理建议…", style = MaterialTheme.typography.bodySmall)
+                        AnimatedVisibility(
+                            visible = AgentModule.FORECAST in state.revealedModules,
+                            enter = moduleEnterTransition(),
+                            exit = moduleExitTransition(),
+                        ) {
+                            FutureForecastCard(forecasts, onOpportunityClick)
+                        }
+                        AnimatedVisibility(
+                            visible = AgentModule.DETAILS in state.revealedModules,
+                            enter = moduleEnterTransition(),
+                            exit = moduleExitTransition(),
+                        ) {
+                            DetailedWeatherCard(opportunity)
+                        }
+                        AnimatedVisibility(
+                            visible = AgentModule.MAP in state.revealedModules,
+                            enter = moduleEnterTransition(),
+                            exit = moduleExitTransition(),
+                        ) {
+                            SunsetMapCard(
+                                spots = state.spots,
+                                selectedSpotId = state.selectedSpotId,
+                                onSpotSelected = onSpotSelected,
+                            )
+                        }
                     }
                 }
 
-                Column(
+                Crossfade(
+                    targetState = conversationScroll.value < conversationScroll.maxValue,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .bringIntoViewRequester(moduleRequester)
-                        .testTag("agent-results"),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    AnimatedVisibility(
-                        visible = AgentModule.FORECAST in state.revealedModules,
-                        enter = moduleEnterTransition(),
-                        exit = moduleExitTransition(),
-                    ) {
-                        FutureForecastCard(forecasts, onOpportunityClick)
-                    }
-                    AnimatedVisibility(
-                        visible = AgentModule.DETAILS in state.revealedModules,
-                        enter = moduleEnterTransition(),
-                        exit = moduleExitTransition(),
-                    ) {
-                        DetailedWeatherCard(opportunity)
-                    }
-                    AnimatedVisibility(
-                        visible = AgentModule.MAP in state.revealedModules,
-                        enter = moduleEnterTransition(),
-                        exit = moduleExitTransition(),
-                    ) {
-                        SunsetMapCard(
-                            spots = state.spots,
-                            selectedSpotId = state.selectedSpotId,
-                            onSpotSelected = onSpotSelected,
-                        )
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 8.dp),
+                    animationSpec = tween(durationMillis = 160, easing = LinearEasing),
+                    label = "jump-to-bottom-visibility",
+                ) { visible ->
+                    if (visible) {
+                        Surface(
+                            onClick = {
+                                coroutineScope.launch {
+                                    conversationScroll.animateScrollTo(conversationScroll.maxValue)
+                                }
+                            },
+                            modifier = Modifier
+                                .size(42.dp)
+                                .testTag("agent-jump-bottom"),
+                            shape = CircleShape,
+                            color = NightPurple.copy(alpha = 0.82f),
+                            contentColor = Color.White,
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.72f)),
+                            shadowElevation = 8.dp,
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    "↓",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -850,16 +924,32 @@ private fun AgentConversation(
                     unfocusedBorderColor = NightPurple.copy(alpha = 0.32f),
                 ),
                 trailingIcon = {
-                    Button(
-                        onClick = onSend,
-                        enabled = state.input.isNotBlank() && !state.isLoading,
-                        modifier = Modifier.testTag("agent-send"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = NightPurple,
-                            contentColor = Color.White,
-                            disabledContainerColor = NightPurple.copy(alpha = 0.16f),
-                        ),
-                    ) { Text("发送") }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            onClick = {
+                                onClearConversation()
+                                coroutineScope.launch { conversationScroll.scrollTo(0) }
+                            },
+                            modifier = Modifier.testTag("agent-new-conversation"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        ) {
+                            Text("新对话", color = NightPurple, style = MaterialTheme.typography.labelMedium)
+                        }
+                        Button(
+                            onClick = onSend,
+                            enabled = state.input.isNotBlank() && !state.isLoading,
+                            modifier = Modifier.testTag("agent-send"),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = NightPurple,
+                                contentColor = Color.White,
+                                disabledContainerColor = NightPurple.copy(alpha = 0.16f),
+                            ),
+                        ) { Text("发送") }
+                    }
                 },
             )
             Text(
