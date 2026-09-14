@@ -115,8 +115,14 @@ class SkyCastNavigationTest {
         }
 
         composeRule.onNodeWithText("65%").assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodes(hasTestTag("agent-jump-bottom")).fetchSemanticsNodes().isEmpty(),
+        )
         composeRule.onNodeWithTag("sun-path-visualization").performTouchInput { swipeUp() }
         assertTrue(composeRule.onAllNodes(hasText("65%")).fetchSemanticsNodes().isEmpty())
+        assertTrue(
+            composeRule.onAllNodes(hasTestTag("agent-jump-bottom")).fetchSemanticsNodes().isEmpty(),
+        )
         composeRule.onNodeWithTag("agent-input").assertIsDisplayed()
     }
 

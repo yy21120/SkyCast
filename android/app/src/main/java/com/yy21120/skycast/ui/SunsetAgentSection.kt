@@ -578,8 +578,12 @@ private fun AgentConversation(
     var boundaryDirection by remember { mutableStateOf(0) }
     var reachedBoundaryDuringGesture by remember { mutableStateOf(false) }
     var armedBoundaryDirection by remember { mutableStateOf<Int?>(null) }
+    var userScrolledAwayFromBottom by remember { mutableStateOf(false) }
     LaunchedEffect(heroCollapsed) {
-        if (!heroCollapsed) armedBoundaryDirection = null
+        if (!heroCollapsed) {
+            armedBoundaryDirection = null
+            userScrolledAwayFromBottom = false
+        }
     }
     val expandOnPullConnection = remember(conversationScroll, heroCollapsed, expandThreshold) {
         object : NestedScrollConnection {
@@ -589,6 +593,11 @@ private fun AgentConversation(
                 source: NestedScrollSource,
             ): Offset {
                 if (heroCollapsed && source == NestedScrollSource.UserInput) {
+                    if (consumed.y != 0f) {
+                        userScrolledAwayFromBottom =
+                            conversationScroll.maxValue > 0 &&
+                            conversationScroll.value < conversationScroll.maxValue
+                    }
                     val direction = when {
                         conversationScroll.value == 0 && available.y > 0f -> 1
                         else -> 0
@@ -619,6 +628,9 @@ private fun AgentConversation(
                     boundaryDirection = 0
                     reachedBoundaryDuringGesture = false
                 }
+                if (conversationScroll.value >= conversationScroll.maxValue) {
+                    userScrolledAwayFromBottom = false
+                }
                 return Offset.Zero
             }
 
@@ -648,11 +660,13 @@ private fun AgentConversation(
     LaunchedEffect(state.messages.lastOrNull()?.id) {
         delay(160)
         latestMessageRequester.bringIntoView()
+        userScrolledAwayFromBottom = false
     }
     LaunchedEffect(state.revealedModules) {
         if (state.revealedModules.isNotEmpty() && !state.isLoading) {
             delay(460)
             moduleRequester.bringIntoView()
+            userScrolledAwayFromBottom = false
         }
     }
 
@@ -856,7 +870,10 @@ private fun AgentConversation(
                 }
 
                 Crossfade(
-                    targetState = conversationScroll.value < conversationScroll.maxValue,
+                    targetState = heroCollapsed &&
+                        userScrolledAwayFromBottom &&
+                        conversationScroll.maxValue > 0 &&
+                        conversationScroll.value < conversationScroll.maxValue,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 8.dp),
@@ -868,6 +885,7 @@ private fun AgentConversation(
                             onClick = {
                                 coroutineScope.launch {
                                     conversationScroll.animateScrollTo(conversationScroll.maxValue)
+                                    userScrolledAwayFromBottom = false
                                 }
                             },
                             modifier = Modifier
@@ -928,15 +946,28 @@ private fun AgentConversation(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(
+                        Surface(
                             onClick = {
+                                userScrolledAwayFromBottom = false
                                 onClearConversation()
                                 coroutineScope.launch { conversationScroll.scrollTo(0) }
                             },
-                            modifier = Modifier.testTag("agent-new-conversation"),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .size(38.dp)
+                                .testTag("agent-new-conversation"),
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.32f),
+                            contentColor = NightPurple,
+                            border = BorderStroke(1.dp, NightPurple.copy(alpha = 0.30f)),
                         ) {
-                            Text("新对话", color = NightPurple, style = MaterialTheme.typography.labelMedium)
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    "+",
+                                    color = NightPurple,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
                         }
                         Button(
                             onClick = onSend,
