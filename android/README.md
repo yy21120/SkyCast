@@ -30,6 +30,19 @@ DeepSeek 服务端部署、高德 Key、SHA1 和导航接入步骤见 `docs/MVP_
 
 反馈当前需要在线提交。离线反馈队列、账号体系、图片上传和公开评论不属于此版本。
 
+## 安装包与源码构建
+
+[v0.2.3 发布页](https://github.com/yy21120/SkyCast/releases/tag/v0.2.3) 提供原始调试签名 APK。应用包名为 `com.yy21120.skycast`，版本号为 `0.2.3`，内部版本号为 `5`。覆盖安装要求原有应用使用相同签名，且原有内部版本号不高于 `5`。
+
+普通用户只需 Android 8.0 或更新版本和 APK。在线功能需要能访问 APK 内置的 [SkyCast 服务](https://skycast-api-bqf1.onrender.com/ready)。高德原生地图在支持的 ARM 设备上运行，x86 模拟器使用本地机位预览。
+
+从源码构建需要以下环境。
+
+- 安装支持 Android Gradle Plugin 9.3 的 Android Studio，优先使用其自带的 JDK。命令行构建至少需要 JDK 17。通过 SDK Manager 或 `sdkmanager` 安装 SDK 37 平台、Android SDK Build Tools 36.0.0 和 Platform Tools（用于 `adb`）。
+- 使用仓库自带的 Gradle Wrapper 9.5。首次构建需要联网下载 Gradle 和 Maven 依赖。
+- 调试构建访问自建 API 时，传入 `SKYCAST_API_BASE_URL`。发布构建使用 `SKYCAST_RELEASE_API_BASE_URL` 配置 HTTPS 服务。启用高德原生地图时，提供与包名和签名 SHA1 绑定的 `AMAP_API_KEY`。
+- 自建后端需要 Python 3.12 或更新版本，FastAPI 等依赖随 `server/pyproject.toml` 安装。启用 DeepSeek 时，在服务端配置对应凭据。参见 [后端说明](../server/README.md) 和 [API 与地图接入](../docs/MVP_API_AND_MAP_SETUP.md)。
+
 ## 模拟器联调
 
 Android 模拟器通过专用宿主机地址访问电脑上的 API：
